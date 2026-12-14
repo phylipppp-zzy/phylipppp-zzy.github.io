@@ -56,6 +56,29 @@
     return "$" + n.toFixed(2);
   }
 
+  function fmtCny(v) {
+    if (v === null || v === undefined) return "--";
+    const n = Number(v);
+    if (!Number.isFinite(n)) return "--";
+    const sign = n < 0 ? "-" : "";
+    const abs = Math.abs(n);
+    if (abs >= 1000) {
+      return sign + "¥" + abs.toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+    return sign + "¥" + abs.toFixed(2);
+  }
+
+  function fmtCnyCompact(v) {
+    if (v === null || v === undefined) return "--";
+    const n = Number(v);
+    if (!Number.isFinite(n)) return "--";
+    const sign = n < 0 ? "-" : "";
+    const abs = Math.abs(n);
+    if (abs >= 1000) return sign + "¥" + Math.round(abs);
+    if (abs >= 100) return sign + "¥" + abs.toFixed(1).replace(/\.0$/, "");
+    return sign + "¥" + abs.toFixed(2);
+  }
+
   function fmtTokens(v) {
     const n = Number(v);
     if (!Number.isFinite(n) || n < 0) return "--";
@@ -306,8 +329,9 @@
       if (pct > 0) {
         segs.push(`<div class="share-seg" style="width:${Math.max(1.5, pct)}%;background:${BACKEND_COLORS[b.id]}"></div>`);
       }
+      const displayName = b.id === "codex" && b.subscription_mode === "micu" ? `${b.name} (Micu)` : b.name;
       legends.push(
-        `<span class="legend-item"><span class="pdot ${esc(b.id)}"></span>${esc(b.name)} <strong>${fmtUsd(cost)}</strong></span>`
+        `<span class="legend-item"><span class="pdot ${esc(b.id)}"></span>${esc(displayName)} <strong>${fmtUsd(cost)}</strong></span>`
       );
     }
     document.getElementById("backendShareBar").innerHTML = segs.join("") || `<div class="share-seg" style="width:100%;background:var(--border-strong)"></div>`;
@@ -346,6 +370,80 @@
 
     for (const b of backends) {
       const q = b.quota || {};
+      const isMicu = b.id === "codex" && (b.subscription_mode === "micu" || q.mode === "micu") && q.micu;
+      if (isMicu) {
+        const m = q.micu;
+        if (m.status === "ok") {
+          const baseTime = m.month_baseline_at ? fmtBjTime(m.month_baseline_at, true) : "未知";
+          const resetTime = m.next_reset_at ? fmtBjTime(m.next_reset_at, true) : "未知";
+          if (m.monthly_limit_cny > 0 && m.month_remaining_percent !== null && m.month_remaining_percent !== undefined) {
+            const remPct = Math.max(0, Math.min(100, Number(m.month_remaining_percent)));
+            ringItems.push({
+              backendId: b.id,
+              title: "Codex · Micu 月额度",
+              rem: remPct,
+              centerText: `${remPct >= 100 ? "100" : remPct.toFixed(1).replace(/\.0$/, "")}%`,
+              unitText: "月剩",
+              metaText: `剩 ${fmtCny(m.month_remaining_cny)} / ${fmtCny(m.monthly_limit_cny)}`,
+              tooltip: `Codex Micu 月额度 · 本月已用 ${fmtCny(m.month_used_cny)} · 累计已用 ${fmtCny(m.total_used_cny)} · 基线 ${baseTime} · 下月重置 ${resetTime}`,
+            });
+            footerNotes.push(
+              `<span class="qf-chip"><span class="pdot codex"></span><strong>Codex Micu</strong> <span class="qf-muted">累计 ${esc(fmtCny(m.total_used_cny))} · 本月 ${esc(fmtCny(m.month_used_cny))} · ${esc(fmtCompactCountdown(m.next_reset_at))}</span></span>`
+            );
+          } else if (m.unlimited_quota === false && m.total_granted_cny > 0 && m.total_remaining_percent !== null && m.total_remaining_percent !== undefined) {
+            const remPct = Math.max(0, Math.min(100, Number(m.total_remaining_percent)));
+            ringItems.push({
+              backendId: b.id,
+              title: "Codex · Micu 总额度",
+              rem: remPct,
+              centerText: `${remPct >= 100 ? "100" : remPct.toFixed(1).replace(/\.0$/, "")}%`,
+              unitText: "剩余",
+              metaText: `剩 ${fmtCny(m.total_available_cny)} / ${fmtCny(m.total_granted_cny)}`,
+              tooltip: `Codex Micu 总额度 · 累计已用 ${fmtCny(m.total_used_cny)} · 本月已用 ${fmtCny(m.month_used_cny)}（基线 ${baseTime}）`,
+            });
+            footerNotes.push(
+              `<span class="qf-chip"><span class="pdot codex"></span><strong>Codex Micu</strong> <span class="qf-muted">累计 ${esc(fmtCny(m.total_used_cny))} · 本月 ${esc(fmtCny(m.month_used_cny))}</span></span>`
+            );
+          } else {
+            ringItems.push({
+              backendId: b.id,
+              title: "Codex · Micu 累计",
+              rem: 100,
+              colorOverride: BACKEND_COLORS.codex,
+              centerText: fmtCnyCompact(m.total_used_cny),
+              compactCenter: true,
+              unitText: "累计已用",
+              metaText: `本月 ${fmtCny(m.month_used_cny)}`,
+              tooltip: `Codex Micu 累计已用 ${fmtCny(m.total_used_cny)} · 本月已用 ${fmtCny(m.month_used_cny)}（基线 ${baseTime}）· 未设月度限额`,
+            });
+            footerNotes.push(
+              `<span class="qf-chip"><span class="pdot codex"></span><strong>Codex Micu</strong> <span class="qf-muted">累计 ${esc(fmtCny(m.total_used_cny))} · 本月 ${esc(fmtCny(m.month_used_cny))}（基线 ${esc(baseTime)}）</span></span>`
+            );
+          }
+        } else {
+          const statusLabel = m.status === "unconfigured" ? "待填 Key" : m.status === "offline" ? "离线" : "异常";
+          const detailText =
+            m.status === "unconfigured"
+              ? "待填入 Micu API Key"
+              : m.status === "offline"
+              ? "离线模式未查询"
+              : `额度接口异常 (${m.error || "error"})`;
+          ringItems.push({
+            backendId: b.id,
+            title: "Codex · Micu",
+            rem: null,
+            centerText: "--",
+            unitText: statusLabel,
+            metaText: detailText,
+            tooltip: `Codex Micu · ${detailText}`,
+          });
+          footerNotes.push(
+            `<span class="qf-chip"><span class="pdot codex"></span><strong>Codex Micu</strong> <span class="qf-muted">${esc(detailText)}</span></span>`
+          );
+        }
+        continue;
+      }
+
       const wins = q.windows || [];
       if (wins.length > 0) {
         for (const w of wins) {
@@ -373,21 +471,29 @@
     grid.innerHTML = ringItems.map((item) => {
       const rem = item.rem === null || item.rem === undefined ? 0 : Math.max(0, Math.min(100, Number(item.rem)));
       const offset = circ * (1 - rem / 100);
-      const color = ringStrokeColor(item.rem, item.backendId);
-      const pctLabel = item.rem === null || item.rem === undefined ? "--" : `${rem >= 100 ? "100" : rem.toFixed(1).replace(/\.0$/, "")}%`;
-      const cd = fmtCompactCountdown(item.resetsAt);
+      const color = item.colorOverride || ringStrokeColor(item.rem, item.backendId);
+      const pctLabel =
+        item.centerText !== undefined
+          ? item.centerText
+          : item.rem === null || item.rem === undefined
+          ? "--"
+          : `${rem >= 100 ? "100" : rem.toFixed(1).replace(/\.0$/, "")}%`;
+      const unitLabel = item.unitText || "剩余";
+      const cd = item.metaText !== undefined ? item.metaText : fmtCompactCountdown(item.resetsAt);
       const resetClock = item.resetsAt ? fmtBjTime(item.resetsAt, true) : "";
+      const tooltipText = item.tooltip || `${item.title}${resetClock ? " · 重置 " + resetClock : ""}`;
+      const pctClass = item.compactCenter ? "ring-pct compact" : "ring-pct";
 
       return `
-        <div class="ring-tile" title="${esc(item.title)} ${resetClock ? "· 重置 " + resetClock : ""}">
+        <div class="ring-tile" title="${esc(tooltipText)}">
           <div class="ring-svg-wrap">
             <svg class="ring-svg" viewBox="0 0 76 76">
               <circle class="ring-bg" cx="38" cy="38" r="${r}"/>
               <circle class="ring-fg" cx="38" cy="38" r="${r}" stroke="${color}" stroke-dasharray="${circ.toFixed(2)}" stroke-dashoffset="${offset.toFixed(2)}"/>
             </svg>
             <div class="ring-center">
-              <span class="ring-pct" style="color:${color}">${esc(pctLabel)}</span>
-              <span class="ring-unit">剩余</span>
+              <span class="${pctClass}" style="color:${color}">${esc(pctLabel)}</span>
+              <span class="ring-unit">${esc(unitLabel)}</span>
             </div>
           </div>
           <div class="ring-title">${esc(item.title)}</div>
