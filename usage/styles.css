@@ -592,6 +592,11 @@ html, body {
   line-height: 1;
 }
 
+.ring-pct.compact {
+  font-size: 12px;
+  letter-spacing: -0.04em;
+}
+
 .ring-unit {
   font-size: 10px;
   color: var(--text-muted);
