@@ -446,6 +446,10 @@
 
       const wins = q.windows || [];
       if (wins.length > 0) {
+        const isStale = q.stale === true;
+        const staleSuffix = isStale
+          ? (q.snapshot_at ? ` · 缓存快照 ${fmtBjTime(q.snapshot_at, true)}` : " · 缓存快照")
+          : "";
         for (const w of wins) {
           let shortTitle = w.label || b.name;
           if (b.id === "codex") shortTitle = "Codex " + (w.label || "周额度");
@@ -454,6 +458,7 @@
             title: shortTitle,
             rem: w.remaining_percent,
             resetsAt: w.resets_at,
+            ...(isStale ? { unitText: "剩余·缓存", tooltipSuffix: staleSuffix } : {}),
           });
         }
       } else {
@@ -481,7 +486,9 @@
       const unitLabel = item.unitText || "剩余";
       const cd = item.metaText !== undefined ? item.metaText : fmtCompactCountdown(item.resetsAt);
       const resetClock = item.resetsAt ? fmtBjTime(item.resetsAt, true) : "";
-      const tooltipText = item.tooltip || `${item.title}${resetClock ? " · 重置 " + resetClock : ""}`;
+      const tooltipText =
+        (item.tooltip || `${item.title}${resetClock ? " · 重置 " + resetClock : ""}`) +
+        (item.tooltipSuffix || "");
       const pctClass = item.compactCenter ? "ring-pct compact" : "ring-pct";
 
       return `
